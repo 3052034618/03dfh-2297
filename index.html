@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>医美客诉赔付协商台账</title>
+<link rel="stylesheet" href="app.css" />
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="logo">
+      <div class="logo-icon">美</div>
+      <div class="logo-text">
+        <div class="logo-title">客诉赔付台账</div>
+        <div class="logo-sub">医美客服管理系统</div>
+      </div>
+    </div>
+    <nav class="nav">
+      <a href="#" class="nav-item active" data-page="entry">
+        <span class="nav-icon">📝</span><span>客诉录入</span>
+      </a>
+      <a href="#" class="nav-item" data-page="follow">
+        <span class="nav-icon">🔄</span><span>案例跟进</span>
+      </a>
+      <a href="#" class="nav-item" data-page="compensation">
+        <span class="nav-icon">💰</span><span>赔付方案</span>
+      </a>
+      <a href="#" class="nav-item" data-page="approval">
+        <span class="nav-icon">✅</span><span>审批流转</span>
+      </a>
+      <a href="#" class="nav-item" data-page="archive">
+        <span class="nav-icon">📁</span><span>材料归档</span>
+      </a>
+      <a href="#" class="nav-item" data-page="dashboard">
+        <span class="nav-icon">📊</span><span>统计看板</span>
+      </a>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="user-info">
+        <div class="avatar">主</div>
+        <div>
+          <div class="user-name">客服主管</div>
+          <div class="user-role">管理员</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="header">
+      <div class="header-left">
+        <h1 class="page-title" id="pageTitle">客诉录入</h1>
+        <p class="page-desc" id="pageDesc">新建客诉单，记录顾客投诉信息</p>
+      </div>
+      <div class="header-right">
+        <div class="search-box">
+          <input type="text" id="globalSearch" placeholder="搜索顾客姓名/手机号..." />
+          <span class="search-icon">🔍</span>
+        </div>
+        <div class="header-actions">
+          <button class="btn btn-ghost" id="reminderBtn">
+            <span>⏰</span>
+            <span class="reminder-badge" id="reminderBadge" style="display:none;">0</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <section class="content">
+      <!-- 客诉录入 -->
+      <div class="page active" id="page-entry">
+        <div class="card">
+          <div class="card-header">
+            <h2>新建客诉单</h2>
+            <button class="btn btn-outline" id="resetEntryBtn">重置</button>
+          </div>
+          <div class="card-body">
+            <form id="entryForm" class="form">
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label required">顾客姓名</label>
+                  <input type="text" name="customerName" class="form-input" placeholder="请输入顾客姓名" required />
+                </div>
+                <div class="form-group">
+                  <label class="form-label required">手机号</label>
+                  <input type="tel" name="phone" class="form-input" placeholder="请输入11位手机号" pattern="1[3-9]\d{9}" required />
+                </div>
+                <div class="form-group">
+                  <label class="form-label required">所属门店</label>
+                  <select name="store" class="form-input" required>
+                    <option value="">请选择门店</option>
+                    <option>北京朝阳店</option>
+                    <option>北京海淀店</option>
+                    <option>上海浦东店</option>
+                    <option>上海静安店</option>
+                    <option>广州天河店</option>
+                    <option>深圳南山店</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label required">项目名称</label>
+                  <input type="text" name="projectName" class="form-input" placeholder="如：玻尿酸丰唇" required />
+                </div>
+                <div class="form-group">
+                  <label class="form-label required">项目分类</label>
+                  <select name="projectCategory" class="form-input" required>
+                    <option value="">请选择分类</option>
+                    <option>注射类</option>
+                    <option>光电类</option>
+                    <option>手术类</option>
+                    <option>皮肤管理</option>
+                    <option>其他</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label required">主治医生</label>
+                  <select name="doctor" class="form-input" required>
+                    <option value="">请选择医生</option>
+                    <option>王医生</option>
+                    <option>李医生</option>
+                    <option>张医生</option>
+                    <option>刘医生</option>
+                    <option>陈医生</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label required">到店时间</label>
+                  <input type="datetime-local" name="visitTime" class="form-input" required />
+                </div>
+                <div class="form-group">
+                  <label class="form-label required">接待人</label>
+                  <input type="text" name="receptionist" class="form-input" placeholder="请输入接待人姓名" required />
+                </div>
+                <div class="form-group">
+                  <label class="form-label required">情绪等级</label>
+                  <select name="emotionLevel" class="form-input" required>
+                    <option value="">请选择情绪等级</option>
+                    <option value="1">😀 平和（1级）</option>
+                    <option value="2">🙂 轻微不满（2级）</option>
+                    <option value="3">😐 明显不满（3级）</option>
+                    <option value="4">😠 愤怒（4级）</option>
+                    <option value="5">🤬 激烈（5级）</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label required">顾客诉求</label>
+                <textarea name="customerRequest" class="form-textarea" rows="3" placeholder="请详细描述顾客的投诉内容和诉求..." required></textarea>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">投诉原因标签</label>
+                <div class="tag-group" id="reasonTags">
+                  <label class="tag-option"><input type="checkbox" value="效果不佳" /><span>效果不佳</span></label>
+                  <label class="tag-option"><input type="checkbox" value="过敏/红肿" /><span>过敏/红肿</span></label>
+                  <label class="tag-option"><input type="checkbox" value="疼痛" /><span>疼痛</span></label>
+                  <label class="tag-option"><input type="checkbox" value="价格争议" /><span>价格争议</span></label>
+                  <label class="tag-option"><input type="checkbox" value="服务态度" /><span>服务态度</span></label>
+                  <label class="tag-option"><input type="checkbox" value="过度承诺" /><span>过度承诺</span></label>
+                  <label class="tag-option"><input type="checkbox" value="术后感染" /><span>术后感染</span></label>
+                  <label class="tag-option"><input type="checkbox" value="其他" /><span>其他</span></label>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">相关材料上传</label>
+                <div class="upload-area">
+                  <div class="upload-hint">
+                    <span class="upload-icon">📎</span>
+                    <p>拖拽文件到此处，或点击选择文件</p>
+                    <p class="upload-sub">支持术前照、术后照、知情同意书、聊天截图等</p>
+                  </div>
+                  <input type="file" id="fileUpload" multiple accept="image/*,.pdf,.doc,.docx" hidden />
+                  <button type="button" class="btn btn-primary" onclick="document.getElementById('fileUpload').click()">选择文件</button>
+                </div>
+                <div class="file-list" id="fileList"></div>
+              </div>
+
+              <div class="form-actions">
+                <button type="button" class="btn btn-outline" id="cancelEntryBtn">取消</button>
+                <button type="submit" class="btn btn-primary">提交客诉单</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <div class="card mt-24">
+          <div class="card-header">
+            <h2>客诉单列表</h2>
+            <div class="filter-bar">
+              <select class="form-input form-input-sm" id="filterStatus">
+                <option value="">全部状态</option>
+                <option value="待跟进">待跟进</option>
+                <option value="处理中">处理中</option>
+                <option value="待审批">待审批</option>
+                <option value="已完成">已完成</option>
+              </select>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="table-wrap">
+              <table class="table" id="complaintTable">
+                <thead>
+                  <tr>
+                    <th>编号</th>
+                    <th>顾客姓名</th>
+                    <th>手机号</th>
+                    <th>项目</th>
+                    <th>分类</th>
+                    <th>门店</th>
+                    <th>情绪</th>
+                    <th>状态</th>
+                    <th>登记时间</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 案例跟进 -->
+      <div class="page" id="page-follow">
+        <div class="card">
+          <div class="card-header">
+            <h2>案例跟进列表</h2>
+            <div class="filter-bar">
+              <select class="form-input form-input-sm" id="followFilter">
+                <option value="">全部案例</option>
+                <option value="overdue">超时未跟进</option>
+                <option value="today">今日需跟进</option>
+              </select>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="case-grid" id="caseGrid"></div>
+          </div>
+        </div>
+
+        <!-- 跟进详情弹窗 -->
+        <div class="modal" id="followModal">
+          <div class="modal-mask"></div>
+          <div class="modal-dialog modal-lg">
+            <div class="modal-header">
+              <h3>案例跟进详情</h3>
+              <button class="modal-close" onclick="closeModal('followModal')">×</button>
+            </div>
+            <div class="modal-body" id="followModalBody"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 赔付方案 -->
+      <div class="page" id="page-compensation">
+        <div class="card">
+          <div class="card-header">
+            <h2>赔付方案管理</h2>
+          </div>
+          <div class="card-body">
+            <div class="case-grid" id="compensationGrid"></div>
+          </div>
+        </div>
+
+        <!-- 赔付方案编辑弹窗 -->
+        <div class="modal" id="compensationModal">
+          <div class="modal-mask"></div>
+          <div class="modal-dialog modal-lg">
+            <div class="modal-header">
+              <h3>制定赔付方案</h3>
+              <button class="modal-close" onclick="closeModal('compensationModal')">×</button>
+            </div>
+            <div class="modal-body" id="compensationModalBody"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 审批流转 -->
+      <div class="page" id="page-approval">
+        <div class="card">
+          <div class="card-header">
+            <h2>审批流转</h2>
+            <div class="filter-bar">
+              <select class="form-input form-input-sm" id="approvalFilter">
+                <option value="">全部审批</option>
+                <option value="pending">待审批</option>
+                <option value="approved">已通过</option>
+                <option value="rejected">已驳回</option>
+              </select>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="approval-list" id="approvalList"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 材料归档 -->
+      <div class="page" id="page-archive">
+        <div class="card">
+          <div class="card-header">
+            <h2>材料归档</h2>
+            <div class="filter-bar">
+              <input type="text" class="form-input form-input-sm" id="archiveSearch" placeholder="搜索顾客姓名/案例编号..." />
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="archive-list" id="archiveList"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 统计看板 -->
+      <div class="page" id="page-dashboard">
+        <div class="stat-cards">
+          <div class="stat-card stat-card-primary">
+            <div class="stat-icon">📋</div>
+            <div>
+              <div class="stat-value" id="statTotal">0</div>
+              <div class="stat-label">总客诉数</div>
+            </div>
+          </div>
+          <div class="stat-card stat-card-warning">
+            <div class="stat-icon">⏳</div>
+            <div>
+              <div class="stat-value" id="statPending">0</div>
+              <div class="stat-label">处理中</div>
+            </div>
+          </div>
+          <div class="stat-card stat-card-danger">
+            <div class="stat-icon">💰</div>
+            <div>
+              <div class="stat-value" id="statAmount">¥0</div>
+              <div class="stat-label">累计赔付金额</div>
+            </div>
+          </div>
+          <div class="stat-card stat-card-success">
+            <div class="stat-icon">✅</div>
+            <div>
+              <div class="stat-value" id="statDone">0</div>
+              <div class="stat-label">已结案</div>
+            </div>
+          </div>
+          <div class="stat-card stat-card-info">
+            <div class="stat-icon">⚠️</div>
+            <div>
+              <div class="stat-value" id="statOverdue">0</div>
+              <div class="stat-label">超时未跟进</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="dashboard-grid">
+          <div class="card">
+            <div class="card-header">
+              <h2>按门店赔付统计</h2>
+            </div>
+            <div class="card-body">
+              <div class="chart-area" id="storeChart"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>按项目分类统计</h2>
+            </div>
+            <div class="card-body">
+              <div class="chart-area" id="categoryChart"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>高发投诉原因 TOP</h2>
+            </div>
+            <div class="card-body">
+              <div class="chart-area" id="reasonChart"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>按医生赔付统计</h2>
+            </div>
+            <div class="card-body">
+              <div class="chart-area" id="doctorChart"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card mt-24">
+          <div class="card-header">
+            <h2>月度趋势</h2>
+          </div>
+          <div class="card-body">
+            <div class="chart-area chart-area-large" id="trendChart"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Toast 提示 -->
+<div class="toast" id="toast"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
