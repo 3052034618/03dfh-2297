@@ -178,6 +178,16 @@
                     <p>拖拽文件到此处，或点击选择文件</p>
                     <p class="upload-sub">支持术前照、术后照、知情同意书、聊天截图等</p>
                   </div>
+                  <div class="upload-type-selector">
+                    <label class="form-label">上传类型：</label>
+                    <select class="form-input form-input-sm" id="uploadTypeSelect" style="width:auto; display:inline-block;">
+                      <option value="before">术前照</option>
+                      <option value="after">术后照</option>
+                      <option value="consent">知情同意书</option>
+                      <option value="chat">聊天截图</option>
+                      <option value="other">其他</option>
+                    </select>
+                  </div>
                   <input type="file" id="fileUpload" multiple accept="image/*,.pdf,.doc,.docx" hidden />
                   <button type="button" class="btn btn-primary" onclick="document.getElementById('fileUpload').click()">选择文件</button>
                 </div>
@@ -310,6 +320,14 @@
           <div class="card-header">
             <h2>材料归档</h2>
             <div class="filter-bar">
+              <div class="archive-tabs" id="archiveTabs">
+                <button class="archive-tab active" data-type="all">全部</button>
+                <button class="archive-tab" data-type="before">术前照</button>
+                <button class="archive-tab" data-type="after">术后照</button>
+                <button class="archive-tab" data-type="consent">知情同意书</button>
+                <button class="archive-tab" data-type="chat">聊天截图</button>
+                <button class="archive-tab" data-type="other">其他</button>
+              </div>
               <input type="text" class="form-input form-input-sm" id="archiveSearch" placeholder="搜索顾客姓名/案例编号..." />
             </div>
           </div>
@@ -371,7 +389,17 @@
 
           <div class="card">
             <div class="card-header">
-              <h2>按项目分类统计</h2>
+              <h2>按项目统计</h2>
+              <div class="filter-bar">
+                <div class="dimension-tabs" id="projectDimensionTabs">
+                  <button class="dimension-tab active" data-dim="category">按分类</button>
+                  <button class="dimension-tab" data-dim="project">按项目</button>
+                </div>
+                <div class="dimension-tabs" id="projectMetricTabs">
+                  <button class="dimension-tab active" data-metric="count">件数</button>
+                  <button class="dimension-tab" data-metric="amount">金额</button>
+                </div>
+              </div>
             </div>
             <div class="card-body">
               <div class="chart-area" id="categoryChart"></div>
@@ -412,6 +440,16 @@
 
 <!-- Toast 提示 -->
 <div class="toast" id="toast"></div>
+
+<!-- 图片预览模态框 -->
+<div class="modal" id="imagePreviewModal">
+  <div class="modal-mask"></div>
+  <div class="modal-dialog modal-image">
+    <button class="modal-close modal-close-light" onclick="closeModal('imagePreviewModal')">×</button>
+    <img id="previewImage" src="" alt="预览图片" style="max-width: 100%; max-height: 80vh; display: block;" />
+    <div class="preview-info" id="previewInfo"></div>
+  </div>
+</div>
 
 <script src="app.js"></script>
 </body>

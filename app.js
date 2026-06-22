@@ -144,30 +144,95 @@
 
   var tempFiles = [];
 
+  function readFileAsDataURL(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function (e) { resolve(e.target.result); };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function getFileTypeName(type) {
+    var map = { before: '术前照', after: '术后照', consent: '知情同意书', chat: '聊天截图', other: '其他' };
+    return map[type] || type;
+  }
+
+  function isImageFile(file) {
+    return file.type && file.type.indexOf('image/') === 0;
+  }
+
+  function openImagePreview(src, info) {
+    document.getElementById('previewImage').src = src;
+    document.getElementById('previewInfo').textContent = info || '';
+    openModal('imagePreviewModal');
+  }
+  window.openImagePreview = openImagePreview;
+
+  function downloadFile(fileData) {
+    var link = document.createElement('a');
+    link.href = fileData.dataUrl || ('data:application/octet-stream;base64,');
+    link.download = fileData.name;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  }
+  window.downloadFile = downloadFile;
+
   function initEntryForm() {
     var form = document.getElementById('entryForm');
     var fileInput = document.getElementById('fileUpload');
     var fileList = document.getElementById('fileList');
     var resetBtn = document.getElementById('resetEntryBtn');
     var cancelBtn = document.getElementById('cancelEntryBtn');
+    var uploadTypeSelect = document.getElementById('uploadTypeSelect');
 
     var now = new Date();
     now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
     form.visitTime.value = now.toISOString().slice(0, 16);
 
-    fileInput.addEventListener('change', function (e) {
-      Array.from(e.target.files).forEach(function (file) {
-        tempFiles.push({ name: file.name, size: file.size, type: file.type });
-      });
+    fileInput.addEventListener('change', async function (e) {
+      var uploadType = uploadTypeSelect.value;
+      for (var i = 0; i < e.target.files.length; i++) {
+        var file = e.target.files[i];
+        try {
+          var dataUrl = await readFileAsDataURL(file);
+          tempFiles.push({
+            name: file.name,
+            size: file.size,
+            type: file.type,
+            fileType: uploadType,
+            dataUrl: dataUrl
+          });
+        } catch (err) {
+          console.error('File read error:', err);
+          tempFiles.push({
+            name: file.name,
+            size: file.size,
+            type: file.type,
+            fileType: uploadType,
+            dataUrl: null
+          });
+        }
+      }
       renderTempFiles();
       fileInput.value = '';
     });
 
     function renderTempFiles() {
       fileList.innerHTML = tempFiles.map(function (f, i) {
-        return '<div class="file-item"><span>' + getFileIcon(f.name) + '</span><span>' + f.name +
-          '</span><span style="color:var(--text-muted);font-size:11px;">' + formatSize(f.size) +
-          '</span><span class="remove-file" data-idx="' + i + '">✕</span></div>';
+        var thumbHtml = isImageFile(f) && f.dataUrl
+          ? '<img class="file-thumbnail" src="' + f.dataUrl + '" onclick="openImagePreview(\'' + f.dataUrl + '\', \'' + f.name + '\')" alt="' + f.name + '" />'
+          : '<span>' + getFileIcon(f.name) + '</span>';
+        return '<div class="file-item">' + thumbHtml +
+          '<span class="file-type-label">' + getFileTypeName(f.fileType) + '</span>' +
+          '<span>' + f.name + '</span>' +
+          '<span style="color:var(--text-muted);font-size:11px;">' + formatSize(f.size) + '</span>' +
+          '<div class="file-item-actions">' +
+          (isImageFile(f) && f.dataUrl ? '<button type="button" class="file-action-btn" onclick="openImagePreview(\'' + f.dataUrl + '\', \'' + f.name + '\')" title="预览">👁</button>' : '') +
+          '<button type="button" class="file-action-btn" onclick="downloadFile({name: \'' + f.name + '\', dataUrl: \'' + (f.dataUrl || '') + '\'})" title="下载">⬇</button>' +
+          '</div>' +
+          '<span class="remove-file" data-idx="' + i + '">✕</span></div>';
       }).join('');
       fileList.querySelectorAll('.remove-file').forEach(function (el) {
         el.addEventListener('click', function () {
@@ -331,10 +396,40 @@
 
   function isOverdue(complaint) {
     if (complaint.status === '已完成') return false;
+    var now = Date.now();
+    if (complaint.nextFollowAt) {
+      var nextTime = new Date(complaint.nextFollowAt).getTime();
+      if (now > nextTime) return true;
+    }
     if (!complaint.lastFollowAt && !complaint.createdAt) return false;
     var refTime = complaint.lastFollowAt || complaint.createdAt;
-    var diff = Date.now() - new Date(refTime).getTime();
+    var diff = now - new Date(refTime).getTime();
     return diff > 259200000;
+  }
+
+  function getNextFollowBadge(complaint) {
+    if (!complaint.nextFollowAt || complaint.status === '已完成') return '';
+    var nextTime = new Date(complaint.nextFollowAt);
+    var now = new Date();
+    var today = now.toDateString();
+    var nextDay = nextTime.toDateString();
+    var nowTs = now.getTime();
+    var nextTs = nextTime.getTime();
+
+    if (nowTs > nextTs) {
+      return '<span class="next-follow-badge overdue">⏰ 已超时 · ' + formatDate(complaint.nextFollowAt, false) + '</span>';
+    } else if (today === nextDay) {
+      return '<span class="next-follow-badge today">📅 今日跟进 · ' + formatDate(complaint.nextFollowAt, false) + '</span>';
+    } else {
+      return '<span class="next-follow-badge">📅 下次跟进 · ' + formatDate(complaint.nextFollowAt, false) + '</span>';
+    }
+  }
+
+  function isTodayFollow(complaint) {
+    if (!complaint.nextFollowAt || complaint.status === '已完成') return false;
+    var nextTime = new Date(complaint.nextFollowAt);
+    var now = new Date();
+    return nextTime.toDateString() === now.toDateString();
   }
 
   function getOverdueCount() {
@@ -373,11 +468,7 @@
     var list = appData.complaints.slice();
     if (filter === 'overdue') list = list.filter(isOverdue);
     if (filter === 'today') {
-      var today = new Date().toDateString();
-      list = list.filter(function (c) {
-        if (c.nextFollowAt) return new Date(c.nextFollowAt).toDateString() === today;
-        return new Date(c.createdAt).toDateString() === today;
-      });
+      list = list.filter(isTodayFollow);
     }
 
     if (list.length === 0) {
@@ -388,6 +479,7 @@
     grid.innerHTML = list.map(function (c) {
       var overdue = isOverdue(c);
       var records = appData.followRecords[c.id] || [];
+      var nextBadge = getNextFollowBadge(c);
       return '<div class="case-card ' + (overdue ? 'overdue' : '') + '" data-id="' + c.id + '">' +
         '<div class="case-header"><div class="case-customer">' +
         '<div class="case-avatar">' + getInitial(c.customerName) + '</div>' +
@@ -402,6 +494,7 @@
         '<div class="case-info-item"><span class="case-info-label">医生:</span><span class="case-info-value">' + c.doctor + '</span></div>' +
         '</div>' +
         '<div class="case-request">' + c.customerRequest + '</div>' +
+        (nextBadge ? '<div style="margin-top:12px;">' + nextBadge + '</div>' : '') +
         '<div class="case-footer"><span class="case-time">沟通 ' + records.length + ' 次 · 登记 ' + formatDate(c.createdAt, false) + '</span>' +
         '<div class="case-actions"><button class="btn btn-sm btn-outline" data-action="detail" data-id="' + c.id + '">查看详情</button></div>' +
         '</div></div>';
@@ -485,6 +578,8 @@
       '<div class="form-group"><label class="form-label required">沟通人</label><input type="text" class="form-input" id="fPerson" placeholder="沟通人" /></div></div>' +
       '<div class="form-group" style="margin-bottom:12px;"><label class="form-label required">沟通内容</label>' +
       '<textarea class="form-textarea" id="fContent" rows="3" placeholder="请详细记录沟通内容..."></textarea></div>' +
+      '<div class="form-group" style="margin-bottom:12px;"><label class="form-label">下次跟进时间</label>' +
+      '<input type="datetime-local" class="form-input" id="fNextFollow" value="' + (complaint.nextFollowAt ? complaint.nextFollowAt.slice(0, 16) : '') + '" placeholder="可选，约定下次回访时间" /></div>' +
       '<div style="display:flex;justify-content:flex-end;gap:10px;">' +
       '<button class="btn btn-outline" id="cancelFollowBtn">取消</button>' +
       '<button class="btn btn-primary" id="saveFollowBtn">保存记录</button></div></div>';
@@ -513,6 +608,7 @@
       var time = document.getElementById('fTime').value;
       var person = document.getElementById('fPerson').value.trim();
       var content = document.getElementById('fContent').value.trim();
+      var nextFollow = document.getElementById('fNextFollow').value;
       if (!time || !person || !content) {
         showToast('请填写完整信息', 'warning');
         return;
@@ -520,9 +616,12 @@
       if (!appData.followRecords[id]) appData.followRecords[id] = [];
       appData.followRecords[id].push({ type: type, time: time, person: person, content: content });
       complaint.lastFollowAt = new Date().toISOString();
+      if (nextFollow) {
+        complaint.nextFollowAt = nextFollow;
+      }
       if (complaint.status === '待跟进') complaint.status = '处理中';
       saveData(appData);
-      showToast('沟通记录已保存', 'success');
+      showToast('沟通记录已保存' + (nextFollow ? '，下次回访已预约' : ''), 'success');
       openFollowDetail(id);
       renderCaseFollow();
       updateReminderBadge();
@@ -588,11 +687,84 @@
     return map[type] || type || '未设置';
   }
 
+  function generateSummary(id) {
+    var complaint = appData.complaints.find(function (c) { return c.id === id; });
+    if (!complaint) return;
+
+    var amount = document.getElementById('cpAmount').value;
+    var acceptance = document.getElementById('cpAcceptance').value;
+    var detail = document.getElementById('cpDetail').value.trim();
+    var responsibility = document.getElementById('cpResponsibility').value.trim();
+    var doctorAdvice = document.getElementById('cpDoctorAdvice').value.trim();
+    var typeEl = document.querySelector('.comp-type-item.active');
+    var type = typeEl ? typeEl.dataset.type : 'refund';
+
+    var acceptanceMap = { negotiating: '洽谈中', accepted: '已接受', rejected: '已拒绝' };
+
+    var summary = '================ 协商纪要 ================\n' +
+      '生成时间：' + formatDate(new Date().toISOString()) + '\n\n' +
+      '一、基本信息\n' +
+      '  顾客姓名：' + complaint.customerName + '\n' +
+      '  联系电话：' + maskPhone(complaint.phone) + '\n' +
+      '  所属门店：' + complaint.store + '\n\n' +
+      '二、项目信息\n' +
+      '  项目名称：' + complaint.projectName + '\n' +
+      '  项目分类：' + complaint.projectCategory + '\n' +
+      '  主治医生：' + complaint.doctor + '\n\n' +
+      '三、顾客诉求\n' +
+      '  ' + complaint.customerRequest + '\n\n' +
+      '四、赔付方案\n' +
+      '  赔付方式：' + getCompTypeName(type) + '\n' +
+      '  赔付金额：¥' + (amount ? Number(amount).toLocaleString() : '0') + ' 元\n' +
+      '  顾客接受度：' + (acceptanceMap[acceptance] || acceptance) + '\n' +
+      (detail ? '  方案详情：' + detail + '\n' : '') + '\n' +
+      '五、责任认定\n' +
+      '  ' + (responsibility || '待认定') + '\n\n' +
+      '六、医生专业建议\n' +
+      '  ' + (doctorAdvice || '暂无') + '\n\n' +
+      '========================================';
+
+    var summaryEl = document.getElementById('cpSummary');
+    if (summaryEl) summaryEl.value = summary;
+    showToast('协商纪要已生成', 'success');
+  }
+  window.generateSummary = generateSummary;
+
+  function confirmSummary(id, party) {
+    var plan = appData.compensationPlans[id];
+    if (!plan || !plan.summary) {
+      showToast('请先生成协商纪要', 'warning');
+      return;
+    }
+
+    var now = new Date().toISOString();
+    if (party === 'customer') {
+      plan.customerConfirmed = true;
+      plan.customerConfirmedAt = now;
+      showToast('顾客确认已记录', 'success');
+    } else if (party === 'org') {
+      plan.orgConfirmed = true;
+      plan.orgConfirmedAt = now;
+      showToast('机构确认已记录', 'success');
+    }
+
+    if (plan.customerConfirmed && plan.orgConfirmed) {
+      plan.summaryLocked = true;
+      showToast('双方已确认，纪要已锁定不可修改', 'success');
+    }
+
+    saveData(appData);
+    openCompensationModal(id);
+  }
+  window.confirmSummary = confirmSummary;
+
   function openCompensationModal(id) {
     var complaint = appData.complaints.find(function (c) { return c.id === id; });
     if (!complaint) return;
     var plan = appData.compensationPlans[id] || {
-      type: 'refund', amount: '', detail: '', responsibility: '', doctorAdvice: '', acceptance: 'negotiating'
+      type: 'refund', amount: '', detail: '', responsibility: '', doctorAdvice: '', acceptance: 'negotiating',
+      summary: '', summaryLocked: false, customerConfirmed: false, orgConfirmed: false,
+      customerConfirmedAt: null, orgConfirmedAt: null
     };
 
     var html = '<div class="detail-section"><div class="detail-section-title">案例信息</div><div class="detail-grid">' +
@@ -626,8 +798,34 @@
       '<textarea class="form-textarea" id="cpResponsibility" rows="2" placeholder="责任认定...">' + (plan.responsibility || '') + '</textarea></div>' +
       '<div class="form-group"><label class="form-label">医生专业建议</label>' +
       '<textarea class="form-textarea" id="cpDoctorAdvice" rows="2" placeholder="医生建议...">' + (plan.doctorAdvice || '') + '</textarea></div>' +
-      '<div class="form-group"><label class="form-label">协商纪要</label>' +
-      '<textarea class="form-textarea" id="cpSummary" rows="3" placeholder="协商纪要...">' + (plan.summary || '') + '</textarea></div>' +
+      '</div>';
+
+    var lockedIndicator = plan.summaryLocked ? '<span class="locked-indicator">🔒 已锁定，不可修改</span>' : '';
+    var confirmSection = '';
+    if (plan.summary) {
+      confirmSection = '<div class="confirmation-status">' +
+        '<div class="confirm-item ' + (plan.customerConfirmed ? 'confirmed' : '') + '">' +
+        '<span class="confirm-label">顾客确认：</span>' +
+        '<span class="confirm-state">' + (plan.customerConfirmed ? '✓ 已确认 ' + formatDate(plan.customerConfirmedAt, false) : '未确认') + '</span>' +
+        (plan.summaryLocked || plan.customerConfirmed ? '' : '<button class="btn btn-sm btn-success confirm-btn" onclick="confirmSummary(\'' + id + '\', \'customer\')">确认</button>') +
+        '</div>' +
+        '<div class="confirm-item ' + (plan.orgConfirmed ? 'confirmed' : '') + '">' +
+        '<span class="confirm-label">机构确认：</span>' +
+        '<span class="confirm-state">' + (plan.orgConfirmed ? '✓ 已确认 ' + formatDate(plan.orgConfirmedAt, false) : '未确认') + '</span>' +
+        (plan.summaryLocked || plan.orgConfirmed ? '' : '<button class="btn btn-sm btn-success confirm-btn" onclick="confirmSummary(\'' + id + '\', \'org\')">确认</button>') +
+        '</div>' +
+        '</div>';
+    }
+
+    html += '<div class="summary-section">' +
+      '<div class="summary-header">' +
+      '<div><span class="summary-title">协商纪要</span> ' + lockedIndicator + '</div>' +
+      '<div class="summary-actions">' +
+      (plan.summaryLocked ? '' : '<button type="button" class="btn btn-sm btn-outline" onclick="generateSummary(\'' + id + '\')">📝 一键生成</button>') +
+      '</div>' +
+      '</div>' +
+      '<textarea class="form-textarea ' + (plan.summaryLocked ? 'summary-content locked' : '') + '" id="cpSummary" rows="6" placeholder="点击上方「一键生成」按钮自动生成协商纪要..." ' + (plan.summaryLocked ? 'readonly' : '') + '>' + (plan.summary || '') + '</textarea>' +
+      confirmSection +
       '</div>';
 
     html += '<div style="display:flex;justify-content:flex-end;gap:10px;margin-top:20px;padding-top:16px;border-top:1px solid var(--border-light);">' +
@@ -662,12 +860,21 @@
     var detail = document.getElementById('cpDetail').value.trim();
     var responsibility = document.getElementById('cpResponsibility').value.trim();
     var doctorAdvice = document.getElementById('cpDoctorAdvice').value.trim();
-    var summary = document.getElementById('cpSummary').value.trim();
+    var summaryEl = document.getElementById('cpSummary');
+    var summary = summaryEl ? summaryEl.value.trim() : '';
+
+    var existingPlan = appData.compensationPlans[id] || {};
 
     var plan = {
       type: type, amount: amount ? Number(amount) : 0, acceptance: acceptance,
       detail: detail, responsibility: responsibility, doctorAdvice: doctorAdvice,
-      summary: summary, updatedAt: new Date().toISOString()
+      summary: existingPlan.summaryLocked ? existingPlan.summary : summary,
+      summaryLocked: existingPlan.summaryLocked || false,
+      customerConfirmed: existingPlan.customerConfirmed || false,
+      orgConfirmed: existingPlan.orgConfirmed || false,
+      customerConfirmedAt: existingPlan.customerConfirmedAt || null,
+      orgConfirmedAt: existingPlan.orgConfirmedAt || null,
+      updatedAt: new Date().toISOString()
     };
     appData.compensationPlans[id] = plan;
 
@@ -803,6 +1010,8 @@
     document.getElementById('approvalFilter').addEventListener('change', renderApprovalList);
   }
 
+  var currentArchiveType = 'all';
+
   function renderArchiveList() {
     var list = document.getElementById('archiveList');
     var search = document.getElementById('archiveSearch').value.trim().toLowerCase();
@@ -826,13 +1035,26 @@
 
     list.innerHTML = items.map(function (c) {
       var files = appData.files[c.id] || [];
-      var filesHtml = files.length === 0
-        ? '<div style="font-size:12px;color:var(--text-muted);padding:8px 0;">暂无上传材料</div>'
-        : files.map(function (f) {
-          return '<div class="archive-file"><span class="archive-file-icon">' + getFileIcon(f.name) + '</span>' +
-            '<span class="archive-file-name">' + f.name + '</span>' +
-            '<span class="archive-file-size">' + formatSize(f.size) + '</span></div>';
-        }).join('');
+      if (currentArchiveType !== 'all') {
+        files = files.filter(function (f) { return f.fileType === currentArchiveType; });
+      }
+
+      if (files.length === 0) return '';
+
+      var filesHtml = '<div class="archive-file-grid">' + files.map(function (f) {
+        var isImg = isImageFile(f) && f.dataUrl;
+        var thumbHtml = isImg
+          ? '<img src="' + f.dataUrl + '" alt="' + f.name + '" />'
+          : getFileIcon(f.name);
+        var clickAction = isImg
+          ? 'onclick="openImagePreview(\'' + f.dataUrl + '\', \'' + c.customerName + ' - ' + f.name + '\')"'
+          : 'onclick="downloadFile({name: \'' + f.name + '\', dataUrl: \'' + (f.dataUrl || '') + '\'})"';
+        return '<div class="archive-file-item" ' + clickAction + ' title="' + (isImg ? '点击预览' : '点击下载') + '">' +
+          '<div class="archive-file-thumb">' + thumbHtml + '</div>' +
+          '<div class="archive-file-name">' + f.name + '</div>' +
+          '<div class="archive-file-type">' + getFileTypeName(f.fileType) + ' · ' + formatSize(f.size) + '</div>' +
+          '</div>';
+      }).join('') + '</div>';
 
       return '<div class="archive-card"><div class="archive-header">' +
         '<div><div class="archive-name">' + c.customerName + '</div>' +
@@ -842,11 +1064,37 @@
         '<div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border-light);display:flex;justify-content:space-between;align-items:center;">' +
         '<span style="font-size:11px;color:var(--text-muted);">归档时间: ' + formatDate(c.createdAt, false) + '</span>' +
         '<span style="font-size:11px;color:var(--text-muted);">' + files.length + ' 个文件</span></div></div>';
-    }).join('');
+    }).filter(Boolean).join('');
   }
 
   function initArchiveSearch() {
     document.getElementById('archiveSearch').addEventListener('input', renderArchiveList);
+  }
+
+  function initArchiveTabs() {
+    document.querySelectorAll('#archiveTabs .archive-tab').forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        document.querySelectorAll('#archiveTabs .archive-tab').forEach(function (t) { t.classList.remove('active'); });
+        tab.classList.add('active');
+        currentArchiveType = tab.dataset.type;
+        renderArchiveList();
+      });
+    });
+  }
+
+  var projectDimension = 'category';
+  var projectMetric = 'both';
+
+  function isPlanApproved(complaintId) {
+    var approval = appData.approvals[complaintId];
+    if (!approval || !approval.steps || approval.steps.length === 0) return false;
+    return approval.steps.every(function (s) { return s.status === 'approved'; });
+  }
+
+  function getPlanAmount(complaintId) {
+    var plan = appData.compensationPlans[complaintId];
+    if (!plan || !plan.amount || typeof plan.amount !== 'number') return 0;
+    return plan.amount;
   }
 
   function renderDashboard() {
@@ -855,8 +1103,8 @@
     var done = appData.complaints.filter(function (c) { return c.status === '已完成'; }).length;
     var overdue = getOverdueCount();
     var totalAmount = 0;
-    Object.values(appData.compensationPlans).forEach(function (p) {
-      if (p && p.amount && typeof p.amount === 'number') totalAmount += p.amount;
+    appData.complaints.forEach(function (c) {
+      totalAmount += getPlanAmount(c.id);
     });
 
     document.getElementById('statTotal').textContent = String(total);
@@ -872,14 +1120,32 @@
     renderTrendChart();
   }
 
+  function initDimensionTabs() {
+    document.querySelectorAll('#projectDimensionTabs .dimension-tab').forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        document.querySelectorAll('#projectDimensionTabs .dimension-tab').forEach(function (t) { t.classList.remove('active'); });
+        tab.classList.add('active');
+        projectDimension = tab.dataset.dim;
+        renderCategoryChart();
+      });
+    });
+    document.querySelectorAll('#projectMetricTabs .dimension-tab').forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        document.querySelectorAll('#projectMetricTabs .dimension-tab').forEach(function (t) { t.classList.remove('active'); });
+        tab.classList.add('active');
+        projectMetric = tab.dataset.metric;
+        renderCategoryChart();
+      });
+    });
+  }
+
   function renderStoreChart() {
     var container = document.getElementById('storeChart');
     var stats = {};
     appData.complaints.forEach(function (c) {
       if (!stats[c.store]) stats[c.store] = { count: 0, amount: 0 };
       stats[c.store].count++;
-      var plan = appData.compensationPlans[c.id];
-      if (plan && plan.amount) stats[c.store].amount += plan.amount;
+      stats[c.store].amount += getPlanAmount(c.id);
     });
     var arr = Object.keys(stats).map(function (name) { return { name: name, count: stats[name].count, amount: stats[name].amount }; }).sort(function (a, b) { return b.amount - a.amount; });
     var max = arr.length ? Math.max.apply(null, arr.map(function (x) { return x.amount; }).concat([1])) : 1;
@@ -899,33 +1165,72 @@
   function renderCategoryChart() {
     var container = document.getElementById('categoryChart');
     var stats = {};
+
     appData.complaints.forEach(function (c) {
-      if (!stats[c.projectCategory]) stats[c.projectCategory] = 0;
-      stats[c.projectCategory]++;
+      var key = projectDimension === 'category' ? c.projectCategory : c.projectName;
+      if (!key) return;
+      if (!stats[key]) stats[key] = { count: 0, amount: 0 };
+      stats[key].count++;
+      stats[key].amount += getPlanAmount(c.id);
     });
-    var arr = Object.keys(stats).map(function (name) { return { name: name, value: stats[name] }; });
-    var total = arr.reduce(function (s, x) { return s + x.value; }, 0) || 1;
-    var colors = ['#d4897a', '#9c7b6a', '#e8b86d', '#6aaa8a', '#7ba7c9'];
+
+    var arr = Object.keys(stats).map(function (name) {
+      return { name: name, count: stats[name].count, amount: stats[name].amount };
+    }).sort(function (a, b) { return b.count - a.count; });
 
     if (arr.length === 0) {
       container.innerHTML = '<div style="text-align:center;padding:40px;color:var(--text-muted);">暂无数据</div>';
       return;
     }
 
-    var cumulative = 0;
-    var gradient = arr.map(function (x, i) {
-      var start = cumulative / total * 360;
-      cumulative += x.value;
-      var end = cumulative / total * 360;
-      return colors[i % colors.length] + ' ' + start + 'deg ' + end + 'deg';
-    }).join(', ');
+    if (projectMetric === 'count') {
+      var total = arr.reduce(function (s, x) { return s + x.count; }, 0) || 1;
+      var colors = ['#d4897a', '#9c7b6a', '#e8b86d', '#6aaa8a', '#7ba7c9'];
+      var cumulative = 0;
+      var gradient = arr.map(function (x, i) {
+        var start = cumulative / total * 360;
+        cumulative += x.count;
+        var end = cumulative / total * 360;
+        return colors[i % colors.length] + ' ' + start + 'deg ' + end + 'deg';
+      }).join(', ');
 
-    container.innerHTML = '<div class="pie-chart"><div class="pie-visual" style="background: conic-gradient(' + gradient + ');"></div><div class="pie-legend">' +
-      arr.map(function (x, i) {
-        return '<div class="pie-legend-item"><div class="pie-legend-color" style="background:' + colors[i % colors.length] + ';"></div>' +
-          '<div class="pie-legend-text">' + x.name + '</div>' +
-          '<div class="pie-legend-value">' + x.value + ' 件 (' + (x.value / total * 100).toFixed(1) + '%)</div></div>';
-      }).join('') + '</div></div>';
+      container.innerHTML = '<div class="pie-chart"><div class="pie-visual" style="background: conic-gradient(' + gradient + ');"></div><div class="pie-legend">' +
+        arr.map(function (x, i) {
+          return '<div class="pie-legend-item"><div class="pie-legend-color" style="background:' + colors[i % colors.length] + ';"></div>' +
+            '<div class="pie-legend-text">' + x.name + '</div>' +
+            '<div class="pie-legend-value">' + x.count + ' 件 (' + (x.count / total * 100).toFixed(1) + '%)</div></div>';
+        }).join('') + '</div></div>';
+    } else if (projectMetric === 'amount') {
+      var maxAmount = arr.length ? Math.max.apply(null, arr.map(function (x) { return x.amount; }).concat([1])) : 1;
+      container.innerHTML = arr.map(function (x) {
+        return '<div class="chart-bar-row"><div class="chart-bar-label" style="width:120px;">' + x.name + '</div>' +
+          '<div class="chart-bar-track"><div class="chart-bar-fill" style="width:' + (x.amount / maxAmount * 100) + '%;background:linear-gradient(90deg,#7ba7c9 0%,#5a8aad 100%);">' + (x.amount > 0 ? '¥' + x.amount.toLocaleString() : '') + '</div></div>' +
+          '<div class="chart-bar-value">' + x.count + ' 件</div></div>';
+      }).join('');
+    } else {
+      var maxCount = arr.length ? Math.max.apply(null, arr.map(function (x) { return x.count; }).concat([1])) : 1;
+      var maxAmt = arr.length ? Math.max.apply(null, arr.map(function (x) { return x.amount; }).concat([1])) : 1;
+
+      container.innerHTML = '<div class="dual-bar-legend">' +
+        '<div class="dual-bar-legend-item"><div class="dual-bar-legend-color count"></div><span>件数</span></div>' +
+        '<div class="dual-bar-legend-item"><div class="dual-bar-legend-color amount"></div><span>赔付金额</span></div>' +
+        '</div>' +
+        arr.map(function (x) {
+          var countPct = maxCount > 0 ? (x.count / maxCount * 100) : 0;
+          var amountPct = maxAmt > 0 ? (x.amount / maxAmt * 100) : 0;
+          return '<div class="dual-bar-group">' +
+            '<div class="dual-bar-label">' + x.name + '</div>' +
+            '<div class="dual-bar-track">' +
+            '<div class="dual-bar-count" style="width:' + countPct + '%;">' + x.count + ' 件</div>' +
+            '<div class="dual-bar-amount" style="width:' + amountPct + '%;">' + (x.amount > 0 ? '¥' + x.amount.toLocaleString() : '') + '</div>' +
+            '</div>' +
+            '<div class="dual-bar-values">' +
+            '<span class="count-value">' + x.count + ' 件</span>' +
+            '<span class="amount-value">¥' + x.amount.toLocaleString() + '</span>' +
+            '</div>' +
+            '</div>';
+        }).join('');
+    }
   }
 
   function renderReasonChart() {
@@ -955,8 +1260,7 @@
     appData.complaints.forEach(function (c) {
       if (!stats[c.doctor]) stats[c.doctor] = { count: 0, amount: 0 };
       stats[c.doctor].count++;
-      var plan = appData.compensationPlans[c.id];
-      if (plan && plan.amount) stats[c.doctor].amount += plan.amount;
+      stats[c.doctor].amount += getPlanAmount(c.id);
     });
     var arr = Object.keys(stats).map(function (name) { return { name: name, count: stats[name].count, amount: stats[name].amount }; }).sort(function (a, b) { return b.count - a.count; });
     var max = arr.length ? Math.max.apply(null, arr.map(function (x) { return x.count; }).concat([1])) : 1;
@@ -989,8 +1293,7 @@
       var monthComplaints = appData.complaints.filter(function (c) { return c.createdAt && c.createdAt.indexOf(m.key) === 0; });
       var count = monthComplaints.length;
       var amount = monthComplaints.reduce(function (s, c) {
-        var p = appData.compensationPlans[c.id];
-        return s + (p && p.amount ? p.amount : 0);
+        return s + getPlanAmount(c.id);
       }, 0);
       return { key: m.key, label: m.label, count: count, amount: amount };
     });
@@ -1090,6 +1393,8 @@
     initFollowFilter();
     initApprovalFilter();
     initArchiveSearch();
+    initArchiveTabs();
+    initDimensionTabs();
     initFollowModalMask();
     initReminder();
     renderComplaintTable();
